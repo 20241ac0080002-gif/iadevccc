@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Centro de Comando - Dashboard</title>
+    
+    <!-- [REQ-007] Importação do Chart.js via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="index.html">
+
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            margin: 0;
+            padding: 30px;
+        }
+        .container {
+            max-width: 850px;
+            margin: 0 auto;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 15px;
+            margin-bottom: 25px;
+        }
+        .aviso {
+            display: none;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            font-weight: bold;
+        }
+        .aviso-erro {
+            background-color: #ef4444;
+            color: white;
+        }
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .card {
+            background-color: #1e293b;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            border: 1px solid #334155;
+        }
+        .card h3 {
+            margin: 0 0 10px 0;
+            font-size: 0.95em;
+            color: #94a3b8;
+        }
+        .card .valor {
+            font-size: 2em;
+            font-weight: bold;
+            color: #38bdf8;
+        }
+        .grafico-card {
+            background-color: #1e293b;
+            padding: 25px;
+            border-radius: 10px;
+            border: 1px solid #334155;
+        }
+        .btn {
+            background: #38bdf8;
+            color: #0f172a;
+            padding: 8px 16px;
+            border-radius: 6px;
+            text-decoration: none;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="header">
+            <div>
+                <h2>📊 Centro de Comando (Analytics)</h2>
+                <small style="color: #94a3b8;">Telemetria e controle financeiro de Tokens</small>
+            </div>
+            <a href="index.html" class="btn">⬅ Voltar ao Chat</a>
+        </div>
+
+        <div id="mensagemAviso" class="aviso aviso-erro"></div>
+
+        <div class="cards">
+            <div class="card">
+                <h3>Tokens Gastos</h3>
+                <div class="valor" id="tokensTotal">0</div>
+            </div>
+            <div class="card">
+                <h3>Total de Mensagens</h3>
+                <div class="valor" id="mensagensTotal">0</div>
+            </div>
+            <div class="card">
+                <h3>Usuários Cadastrados</h3>
+                <div class="valor" id="usuariosTotal">0</div>
+            </div>
+        </div>
+
+        <div class="grafico-card">
+            <!-- [REQ-007] Elemento renderizador canvas com id="graficoTokens" -->
+            <canvas id="graficoTokens"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // Aponta para o Node.js na porta 3000 caso você use o Live Server (5500)
+        const URL_BACKEND = window.location.port === '5500' 
+            ? 'http://localhost:3000' 
+            : window.location.origin;
+
+        function mostrarErro(texto) {
+            const el = document.getElementById('mensagemAviso');
+            el.innerText = texto;
+            el.style.display = 'block';
+        }
+
+        async function carregarDashboard() {
+            const token = localStorage.getItem('token_saas');
+
+            if (!token) {
+                mostrarErro("Atenção: Você não está logado! Vá para a página inicial e faça login.");
+                return;
+            }
+
+            try {
+                // Agora requisita sempre na porta 3000
+                const res = await fetch(`${URL_BACKEND}/api/analytics/tokens`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (res.status === 403) {
+                    mostrarErro("❌ Acesso Proibido (403): O seu usuário não tem permissão de Administrador (role = 'admin') ou você precisa fazer Logout e Login novamente.");
+                    return;
+                }
+
+                if (res.status === 401) {
+                    mostrarErro("❌ Sessão Expirada (401): Faça login novamente.");
+                    return;
+                }
+
+                if (!res.ok) {
+                    const erroJson = await res.json().catch(() => ({}));
+                    mostrarErro(`❌ Erro no Servidor (${res.status}): ${erroJson.erro || 'Verifique o terminal'}`);
+                    return;
+                }
+
+                const dados = await res.json();
+
+                document.getElementById('tokensTotal').innerText = Number(dados.totalTokens || 0).toLocaleString();
+                document.getElementById('mensagensTotal').innerText = Number(dados.totalMensagens || 0).toLocaleString();
+                document.getElementById('usuariosTotal').innerText = Number(dados.totalUsuarios || 0).toLocaleString();
+
+                const ctx = document.getElementById('graficoTokens').getContext('2d');
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: ['Tokens Gastos (IA)', 'Total de Mensagens', 'Usuários Registrados'],
+                        datasets: [{
+                            label: 'Consumo do SaaS',
+                            data: [dados.totalTokens || 0, dados.totalMensagens || 0, dados.totalUsuarios || 0],
+                            backgroundColor: [
+                                'rgba(56, 189, 248, 0.7)',
+                                'rgba(74, 222, 128, 0.7)',
+                                'rgba(251, 146, 60, 0.7)'
+                            ],
+                            borderColor: [
+                                '#38bdf8',
+                                '#4ade80',
+                                '#fb923c'
+                            ],
+                            borderWidth: 1.5
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: { color: '#94a3b8' },
+                                grid: { color: '#334155' }
+                            },
+                            x: {
+                                ticks: { color: '#94a3b8' },
+                                grid: { color: '#334155' }
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                labels: { color: '#f8fafc' }
+                            }
+                        }
+                    }
+                });
+
+            } catch (err) {
+                mostrarErro("❌ Falha de conexão: O seu terminal com 'node server.js' está ativo?");
+                console.error(err);
+            }
+        }
+
+        window.onload = carregarDashboard;
+    </script>
+</body>
+</html>

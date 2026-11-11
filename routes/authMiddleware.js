@@ -12,9 +12,11 @@ module.exports = (req, res, next) => {
 
     if (!/^Bearer$/i.test(scheme)) return res.status(401).json({ erro: "Token malformatado" });
 
-    jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
+    jwt.verify(token, process.env.JWT_SECRET || 'chave_secreta_padrao_trocar_depois', (err, decoded) => {
         if (err) return res.status(401).json({ erro: "Token inválido" });
         
+        // Alimenta req.usuario com id, nome, email e role para o middleware apenasAdmin
+        req.usuario = decoded;
         req.usuarioId = decoded.id;
         req.usuarioNome = decoded.nome;
         return next();

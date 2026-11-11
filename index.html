@@ -125,45 +125,61 @@
             }
         }
 
-        async function enviarMensagem() {
-            const input = document.getElementById("pergunta");
-            const historico = document.getElementById("historico");
-            const token = localStorage.getItem('token_saas');
+       async function enviarMensagem() {
+    const input = document.getElementById("pergunta");
+    const historico = document.getElementById("historico");
+    const token = localStorage.getItem('token_saas');
 
-            if(!input.value) return;
+    if (!input.value.trim()) return;
 
-            // Interface
-            historico.innerHTML += `<div class="mensagem user">${input.value}</div>`;
-            const pergunta = input.value;
-            input.value = "";
-            historico.innerHTML += `<div class="mensagem bot" id="loading">Pensando...</div>`;
-            historico.scrollTop = historico.scrollHeight;
+    const pergunta = input.value;
+    input.value = "";
 
-            try {
-                const resposta = await fetch(`${URL_BACKEND}/api/chat`, {
-                    method: "POST",
-                    headers: { 
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${token}` // <--- ENVIANDO O TOKEN
-                    },
-                    body: JSON.stringify({ pergunta: pergunta })
-                });
+    // Adiciona pergunta do usuário
+    historico.innerHTML += `<div class="mensagem user">${pergunta}</div>`;
+    
+    // Adiciona loading
+    const loadingId = "loading-" + Date.now();
+    historico.innerHTML += `<div class="mensagem bot" id="${loadingId}">Pensando...</div>`;
+    historico.scrollTop = historico.scrollHeight;
 
-                if(resposta.status === 401) {
-                    alert("Sua sessão expirou. Faça login novamente.");
-                    logout();
-                    return;
-                }
+    try {
+        const resposta = await fetch(`${URL_BACKEND}/api/chat`, {
+            method: "POST",
+            headers: { 
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${token}`
+            },
+            body: JSON.stringify({ pergunta: pergunta })
+        });
 
-                const dados = await resposta.json();
-                document.getElementById("loading").remove();
-                historico.innerHTML += `<div class="mensagem bot">${marked.parse(dados.resposta)}</div>`;
-                historico.scrollTop = historico.scrollHeight;
+        const loadingElem = document.getElementById(loadingId);
 
-            } catch (erro) {
-                document.getElementById("loading").innerHTML = "Erro de conexão ❌";
-            }
+        if (resposta.status === 401) {
+            if (loadingElem) loadingElem.remove();
+            alert("Sua sessão expirou. Faça login novamente.");
+            logout();
+            return;
         }
+
+        const dados = await resposta.json();
+
+        if (!resposta.ok) {
+            throw new Error(dados.erro || dados.mensagem || "Erro na resposta da IA");
+        }
+
+        if (loadingElem) loadingElem.remove();
+        historico.innerHTML += `<div class="mensagem bot">${marked.parse(dados.resposta)}</div>`;
+        historico.scrollTop = historico.scrollHeight;
+
+    } catch (erro) {
+        console.error(erro);
+        const loadingElem = document.getElementById(loadingId);
+        if (loadingElem) {
+            loadingElem.innerHTML = "❌ " + (erro.message || "Erro de conexão");
+        }
+    }
+}
 
         async function apagarMemoria() {
             if(!confirm("Apagar memória da IA?")) return;
