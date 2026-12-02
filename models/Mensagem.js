@@ -1,11 +1,12 @@
-
+// models/Mensagem.js
 const mongoose = require('mongoose');
 
 const MensagemSchema = new mongoose.Schema({
     usuarioId: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario' },
-    role: String, // 'user' ou 'model'
-    parts: [{ text: String }], // Conteúdo da mensagem
-    // [REQ-003] Telemetria de Tokens obrigatória
+    nomeUsuario: { type: String, default: 'Usuário' }, // Nome exibido na sala pública
+    tipo: { type: String, default: 'user' },           // 'user' ou 'bot'
+    role: String,                                      // 'user' ou 'model'
+    parts: [{ text: String }],
     tokensGastos: { 
         type: Number, 
         default: 0 

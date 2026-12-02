@@ -2,17 +2,19 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <title>SaaS Seguro - Assistente IA</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SaaS Real-Time - Sala Pública com IA</title>
+    <!-- [FASE 4] Cliente Socket.io -->
+    <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f2f5; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
-        .container { background: white; width: 450px; padding: 25px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+        .container { background: white; width: 520px; max-width: 95vw; padding: 25px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
         
-        /* Telas */
         #tela-login { display: block; }
         #tela-chat { display: none; }
 
-        /* Estilo Form */
-        h2 { color: #333; text-align: center; margin-bottom: 20px; }
+        h2 { color: #333; text-align: center; margin: 10px 0 15px; }
         input { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; }
         button { width: 100%; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.3s; margin-top: 10px; }
         
@@ -20,24 +22,30 @@
         .btn-success:hover { background: #218838; }
         .btn-primary { background: #007bff; color: white; }
         .btn-primary:hover { background: #0069d9; }
-        .btn-danger { background: #dc3545; color: white; margin-top: 15px; }
+        .btn-admin { background: #0f172a; color: #38bdf8; display: none; text-align: center; text-decoration: none; padding: 8px 12px; border-radius: 6px; font-size: 0.85em; font-weight: bold; }
 
-        /* Chat Histórico */
-        .historico { height: 300px; overflow-y: auto; background: #f8f9fa; padding: 15px; border-radius: 10px; border: 1px solid #eee; margin-bottom: 15px; display: flex; flex-direction: column; }
-        .mensagem { margin-bottom: 12px; padding: 10px; border-radius: 10px; max-width: 85%; line-height: 1.4; }
-        .user { background: #007bff; color: white; align-self: flex-end; border-bottom-right-radius: 0; }
-        .bot { background: #e9ecef; color: #333; align-self: flex-start; border-bottom-left-radius: 0; }
+        .topo-chat { display: flex; justify-content: space-between; align-items: center; font-size: 0.85em; color: #555; margin-bottom: 10px; gap: 8px; flex-wrap: wrap; }
+        .badge-online { background: #e6f4ea; color: #137333; padding: 4px 10px; border-radius: 999px; font-weight: bold; }
+
+        .historico { height: 320px; overflow-y: auto; background: #f8f9fa; padding: 15px; border-radius: 10px; border: 1px solid #eee; margin-bottom: 8px; display: flex; flex-direction: column; gap: 10px; }
+        .mensagem { padding: 10px 12px; border-radius: 10px; max-width: 82%; line-height: 1.4; word-wrap: break-word; }
+        .mensagem .autor { font-size: 0.78em; font-weight: bold; margin-bottom: 4px; display: block; opacity: 0.85; }
         
-        .user-info { font-size: 0.9em; color: #666; margin-bottom: 10px; text-align: right; }
+        .minha { background: #007bff; color: white; align-self: flex-end; border-bottom-right-radius: 2px; }
+        .outro { background: #e9ecef; color: #222; align-self: flex-start; border-bottom-left-radius: 2px; }
+        .bot { background: #f3e8ff; color: #3b0764; border: 1px solid #c084fc; align-self: flex-start; border-bottom-left-radius: 2px; }
+        .bot p { margin: 4px 0; }
+
+        .digitando { height: 20px; font-size: 0.82em; color: #666; font-style: italic; margin-bottom: 8px; padding-left: 4px; }
+        .dica-bot { font-size: 0.78em; color: #777; text-align: center; margin-top: 8px; }
     </style>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
 
     <div class="container">
         <!-- TELA DE LOGIN / CADASTRO -->
         <div id="tela-login">
-            <h2>🔐 Acesso ao SaaS</h2>
+            <h2>🔐 Acesso à Sala Real-Time</h2>
             <input type="text" id="nome" placeholder="Seu Nome (apenas para cadastro)">
             <input type="email" id="email" placeholder="E-mail">
             <input type="password" id="senha" placeholder="Senha">
@@ -45,70 +53,231 @@
             <button class="btn-success" onclick="fazerCadastro()">Criar Nova Conta</button>
         </div>
 
-        <!-- TELA DO CHAT (SÓ APARECE APÓS LOGIN) -->
+        <!-- TELA DA SALA PÚBLICA -->
         <div id="tela-chat">
-            <div class="user-info">Conectado como: <b id="nome-usuario">...</b> | <a href="#" onclick="logout()">Sair</a></div>
-            <h2>🤖 Assistente IA</h2>
-            <div class="historico" id="historico"></div>
-            <div style="display: flex; gap: 5px;">
-                <input type="text" id="pergunta" placeholder="Digite sua dúvida..." onkeypress="if(event.key === 'Enter') enviarMensagem()">
-                <button class="btn-primary" onclick="enviarMensagem()" style="width: 80px; margin: 0;">Enviar</button>
+            <div class="topo-chat">
+                <span class="badge-online" id="contador-online">🟢 0 Usuários Online na Sala</span>
+                <div>
+                    Conectado como: <b id="nome-usuario">...</b> | 
+                    <a href="#" onclick="logout()">Sair</a>
+                </div>
             </div>
-            <button class="btn-danger" onclick="apagarMemoria()">🗑️ Limpar Memória</button>
+            <div style="text-align: right; margin-bottom: 8px;">
+                <a href="dashboard.html" id="link-dashboard" class="btn-admin">📊 Painel Admin</a>
+            </div>
+
+            <h2>💬 Sala Pública + Moderador IA</h2>
+
+            <div class="historico" id="historico"></div>
+            <div class="digitando" id="indicador-digitando"></div>
+
+            <div style="display: flex; gap: 6px; align-items: center;">
+                <input type="text" id="pergunta" placeholder="Digite algo ou chame @gemini..." style="margin: 0;">
+                <button class="btn-primary" onclick="enviarMensagem()" style="width: 90px; margin: 0;">Enviar</button>
+            </div>
+            <div class="dica-bot">Dica: mencione <b>@gemini</b> ou <b>@bot</b> para chamar a Inteligência Artificial na sala.</div>
         </div>
     </div>
 
     <script>
-        const URL_BACKEND = "http://localhost:3000";
+        // Se estiver no Live Server (5500), aponta para localhost:3000.
+        // No deploy separado (Vercel -> Render), troque pelo link do seu Render.
+        const URL_BACKEND = window.location.port === '5500'
+            ? 'http://localhost:3000'
+            : window.location.origin;
 
-        // Verifica se já existe um token ao abrir a página
+        let socket = null;
+        let timeoutDigitando = null;
+        let estaDigitando = false;
+        const usuariosDigitando = new Set();
+
+        function escapeHtml(texto) {
+            const div = document.createElement('div');
+            div.textContent = texto;
+            return div.innerHTML;
+        }
+
         window.onload = () => {
             const token = localStorage.getItem('token_saas');
             const nome = localStorage.getItem('nome_usuario');
-            if(token) {
-                mostrarChat(nome);
+            const role = localStorage.getItem('role_usuario');
+            if (token && nome) {
+                mostrarChat(nome, role);
             }
         };
 
-        function mostrarChat(nome) {
-            document.getElementById("tela-login").style.display = "none";
-            document.getElementById("tela-chat").style.display = "block";
-            document.getElementById("nome-usuario").innerText = nome;
+        function mostrarChat(nome, role) {
+            document.getElementById('tela-login').style.display = 'none';
+            document.getElementById('tela-chat').style.display = 'block';
+            document.getElementById('nome-usuario').innerText = nome;
+
+            if (role === 'admin') {
+                document.getElementById('link-dashboard').style.display = 'inline-block';
+            }
+
+            conectarSocket();
+        }
+
+        function conectarSocket() {
+            if (socket) socket.disconnect();
+
+            const token = localStorage.getItem('token_saas');
+            const meuNome = localStorage.getItem('nome_usuario');
+
+            // [FASE 5] Envia o Token JWT na conexão do WebSocket
+            socket = io(URL_BACKEND, {
+                auth: { token }
+            });
+
+            socket.on('connect', () => {
+                console.log('⚡ Conectado ao WebSocket com sucesso! ID:', socket.id);
+            });
+
+            // Rejeição de segurança caso o token seja inválido/expirado
+            socket.on('connect_error', (err) => {
+                console.error('Erro de conexão Socket:', err.message);
+                if (err.message.includes('Token')) {
+                    alert('Sessão inválida ou expirada. Faça login novamente.');
+                    logout();
+                }
+            });
+
+            // [DESAFIO HACKER 2] Atualiza o contador de usuários online
+            socket.on('usuariosOnline', (quantidade) => {
+                document.getElementById('contador-online').innerText =
+                    `🟢 ${quantidade} ${quantidade === 1 ? 'Usuário Online' : 'Usuários Online'} na Sala`;
+            });
+
+            // Carrega histórico recente ao entrar na sala
+            socket.on('historicoInicial', (mensagens) => {
+                const historico = document.getElementById('historico');
+                historico.innerHTML = '';
+                mensagens.forEach((msg) => adicionarMensagemNaTela(msg, meuNome));
+            });
+
+            // [FASE 4] Escuta mensagens em tempo real sem precisar de F5
+            socket.on('mensagemRecebida', (dados) => {
+                adicionarMensagemNaTela(dados, meuNome);
+            });
+
+            // [DESAFIO HACKER 1] Indicador de digitação
+            socket.on('usuarioDigitando', ({ nome }) => {
+                usuariosDigitando.add(nome);
+                atualizarIndicadorDigitando();
+            });
+
+            socket.on('usuarioParouDeDigitar', ({ nome }) => {
+                usuariosDigitando.delete(nome);
+                atualizarIndicadorDigitando();
+            });
+        }
+
+        function adicionarMensagemNaTela(dados, meuNome) {
+            const historico = document.getElementById('historico');
+            const div = document.createElement('div');
+
+            let classe = 'outro';
+            if (dados.tipo === 'bot') {
+                classe = 'bot';
+            } else if (dados.nome === meuNome) {
+                classe = 'minha';
+            }
+
+            div.className = `mensagem ${classe}`;
+
+            const autorHtml = `<span class="autor">${escapeHtml(dados.nome || 'Usuário')}</span>`;
+            const conteudoHtml = dados.tipo === 'bot'
+                ? marked.parse(dados.texto || '')
+                : `<span>${escapeHtml(dados.texto || '')}</span>`;
+
+            div.innerHTML = autorHtml + conteudoHtml;
+            historico.appendChild(div);
+            historico.scrollTop = historico.scrollHeight;
+        }
+
+        function atualizarIndicadorDigitando() {
+            const el = document.getElementById('indicador-digitando');
+            const nomes = Array.from(usuariosDigitando);
+
+            if (nomes.length === 0) {
+                el.innerText = '';
+            } else if (nomes.length === 1) {
+                el.innerText = `${nomes[0]} está digitando...`;
+            } else {
+                el.innerText = `${nomes.join(', ')} estão digitando...`;
+            }
+        }
+
+        // Detecta digitação no input
+        const inputPergunta = document.getElementById('pergunta');
+        inputPergunta.addEventListener('input', () => {
+            if (!socket || !socket.connected) return;
+
+            if (!estaDigitando) {
+                estaDigitando = true;
+                socket.emit('digitando');
+            }
+
+            clearTimeout(timeoutDigitando);
+            timeoutDigitando = setTimeout(() => {
+                estaDigitando = false;
+                socket.emit('parouDeDigitar');
+            }, 1500);
+        });
+
+        inputPergunta.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') enviarMensagem();
+        });
+
+        function enviarMensagem() {
+            const texto = inputPergunta.value.trim();
+            if (!texto) return;
+
+            if (!socket || !socket.connected) {
+                return alert('Conexão em tempo real não estabelecida. Aguarde ou faça login novamente.');
+            }
+
+            clearTimeout(timeoutDigitando);
+            estaDigitando = false;
+
+            socket.emit('novaMensagem', { texto });
+            inputPergunta.value = '';
         }
 
         function logout() {
+            if (socket) socket.disconnect();
             localStorage.clear();
             location.reload();
         }
 
         async function fazerCadastro() {
-            const nome = document.getElementById("nome").value;
-            const email = document.getElementById("email").value;
-            const senha = document.getElementById("senha").value;
+            const nome = document.getElementById('nome').value;
+            const email = document.getElementById('email').value;
+            const senha = document.getElementById('senha').value;
 
-            if(!nome || !email || !senha) return alert("Preencha todos os campos para cadastrar!");
+            if (!nome || !email || !senha) return alert('Preencha todos os campos para cadastrar!');
 
             try {
                 const res = await fetch(`${URL_BACKEND}/api/auth/register`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ nome, email, senha })
                 });
                 const dados = await res.json();
                 alert(dados.mensagem || dados.erro);
             } catch (err) {
-                alert("Erro ao conectar com o servidor.");
+                alert('Erro ao conectar com o servidor.');
             }
         }
 
         async function fazerLogin() {
-            const email = document.getElementById("email").value;
-            const senha = document.getElementById("senha").value;
+            const email = document.getElementById('email').value;
+            const senha = document.getElementById('senha').value;
 
             try {
                 const res = await fetch(`${URL_BACKEND}/api/auth/login`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ email, senha })
                 });
                 const dados = await res.json();
@@ -116,81 +285,14 @@
                 if (dados.token) {
                     localStorage.setItem('token_saas', dados.token);
                     localStorage.setItem('nome_usuario', dados.nome);
-                    mostrarChat(dados.nome);
+                    localStorage.setItem('role_usuario', dados.role || 'user');
+                    mostrarChat(dados.nome, dados.role || 'user');
                 } else {
-                    alert(dados.erro || "Falha no login");
+                    alert(dados.erro || 'Falha no login');
                 }
             } catch (err) {
-                alert("Erro ao processar login.");
+                alert('Erro ao processar login.');
             }
-        }
-
-       async function enviarMensagem() {
-    const input = document.getElementById("pergunta");
-    const historico = document.getElementById("historico");
-    const token = localStorage.getItem('token_saas');
-
-    if (!input.value.trim()) return;
-
-    const pergunta = input.value;
-    input.value = "";
-
-    // Adiciona pergunta do usuário
-    historico.innerHTML += `<div class="mensagem user">${pergunta}</div>`;
-    
-    // Adiciona loading
-    const loadingId = "loading-" + Date.now();
-    historico.innerHTML += `<div class="mensagem bot" id="${loadingId}">Pensando...</div>`;
-    historico.scrollTop = historico.scrollHeight;
-
-    try {
-        const resposta = await fetch(`${URL_BACKEND}/api/chat`, {
-            method: "POST",
-            headers: { 
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${token}`
-            },
-            body: JSON.stringify({ pergunta: pergunta })
-        });
-
-        const loadingElem = document.getElementById(loadingId);
-
-        if (resposta.status === 401) {
-            if (loadingElem) loadingElem.remove();
-            alert("Sua sessão expirou. Faça login novamente.");
-            logout();
-            return;
-        }
-
-        const dados = await resposta.json();
-
-        if (!resposta.ok) {
-            throw new Error(dados.erro || dados.mensagem || "Erro na resposta da IA");
-        }
-
-        if (loadingElem) loadingElem.remove();
-        historico.innerHTML += `<div class="mensagem bot">${marked.parse(dados.resposta)}</div>`;
-        historico.scrollTop = historico.scrollHeight;
-
-    } catch (erro) {
-        console.error(erro);
-        const loadingElem = document.getElementById(loadingId);
-        if (loadingElem) {
-            loadingElem.innerHTML = "❌ " + (erro.message || "Erro de conexão");
-        }
-    }
-}
-
-        async function apagarMemoria() {
-            if(!confirm("Apagar memória da IA?")) return;
-            const token = localStorage.getItem('token_saas');
-            
-            await fetch(`${URL_BACKEND}/api/chat/limpar`, { 
-                method: 'DELETE',
-                headers: { "Authorization": `Bearer ${token}` }
-            });
-            document.getElementById("historico").innerHTML = "";
-            alert("Memória limpa!");
         }
     </script>
 </body>

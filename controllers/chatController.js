@@ -55,7 +55,7 @@ exports.sendMessage = async (req, res) => {
         }
 
         // 3. INICIA O MODELO DO GEMINI (gemini-1.5-flash ou gemini-2.0-flash)
-       const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+       const model = genAI.getGenerativeModel({ model: 'gemini-3.8-flash' });
         const chat = model.startChat({
             history: historicoValido
         });

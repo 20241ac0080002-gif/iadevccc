@@ -1,48 +1,58 @@
+// server.js
 require('dotenv').config();
+const http = require('http');
+const dns = require('node:dns');
 const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
+const { Server } = require('socket.io');
 
-// 1. IMPORTAÇÃO DAS ROTAS E MIDDLEWARE
 const authRoutes = require('./routes/authRoutes');
 const chatRoutes = require('./routes/chatRoutes');
-const analyticsRoutes = require('./routes/analyticsRoutes'); // <-- NOVO
+const analyticsRoutes = require('./routes/analyticsRoutes');
 const autenticarToken = require('./routes/authMiddleware');
+const configurarSocket = require('./controllers/socketController');
 
 const app = express();
+const server = http.createServer(app); // Servidor HTTP compartilhado com Express e Socket.io
 
-// 2. CONFIGURAÇÕES INICIAIS
-app.use(express.json());
-app.use(cors());
-app.use(express.static('.')); // Permite servir o dashboard.html e index.html diretamente
-
-
-const dns = require('node:dns');
-
-// Força o Node a usar os servidores DNS do Google
-dns.setServers(['8.8.8.8', '8.8.4.4']);
-
-// 3. CONEXÃO COM O MONGODB ATLAS
-mongoose.connect(process.env.MONGO_URI)
-  .then(() => console.log('📦 Conectado ao MongoDB Atlas com sucesso!'))
-  .catch((err) => console.error('❌ Erro ao conectar no banco:', err));
-
-// 4. ROTAS PÚBLICAS
-app.get('/api/status', (req, res) => {
-    res.json({ status: "Servidor Online e Seguro! 🔐🚀" });
+// Configuração do Socket.io com CORS liberado
+const io = new Server(server, {
+    cors: {
+        origin: '*',
+        methods: ['GET', 'POST']
+    }
 });
 
+// Middlewares Express
+app.use(express.json());
+app.use(cors());
+app.use(express.static('public')); // Coloque index.html e dashboard.html na pasta /public
+
+// DNS Google para evitar falhas SRV no MongoDB Atlas
+dns.setServers(['8.8.8.8', '8.8.4.4']);
+
+// Conexão com o MongoDB Atlas
+mongoose.connect(process.env.MONGO_URI)
+    .then(() => console.log('📦 Conectado ao MongoDB Atlas com sucesso!'))
+    .catch((err) => console.error('❌ Erro ao conectar no banco:', err));
+
+// Rotas Públicas
+app.get('/api/status', (req, res) => {
+    res.json({ status: 'Servidor Online com REST + WebSockets! 🔐⚡' });
+});
 app.use('/api/auth', authRoutes);
 
-// 5. ROTAS PROTEGIDAS
+// Rotas Protegidas (REST)
 app.use('/api/chat', autenticarToken, chatRoutes);
-
-// [REQ-006] Rota de Analytics
 app.use('/api/analytics', analyticsRoutes);
 
-// 6. LIGAR O SERVIDOR
+// Inicializa toda a lógica Real-Time (WebSockets)
+configurarSocket(io);
+
+// IMPORTANTE: usar server.listen (e não app.listen) para o Socket.io funcionar
 const PORTA = process.env.PORT || 3000;
-app.listen(PORTA, () => {
-    console.log(`✅ Servidor rodando na porta ${PORTA}`);
-    console.log(`🔒 Segurança JWT e RBAC ativados.`);
+server.listen(PORTA, () => {
+    console.log(`✅ Servidor HTTP + WebSocket rodando na porta ${PORTA}`);
+    console.log(`🔒 Segurança JWT (REST + Socket) ativada.`);
 });
